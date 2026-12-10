@@ -1,0 +1,7 @@
+.local/
+.sandbox/
+build/
+dist/
+*.syso
+*.exe
+*.log
