@@ -67,6 +67,8 @@ pwsh -NoProfile -File .\Build.ps1
 
 构建脚本校验版本与管理员权限清单，使用 `rsrc` 嵌入 Windows 资源，并生成 Windows x64 的本地版本包。程序内嵌项目许可证与第三方声明。
 
+图标源稿为 `resources/icon.svg`；`resources/icon.png` 用于窗口标题栏与任务栏，`Build.ps1` 将多尺寸 `resources/icon.ico` 嵌入 EXE。
+
 ## 限制与注意事项
 
 - 迁移会删除源目录，属于高风险系统操作。务必先预检并确认备份可访问。

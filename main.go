@@ -19,6 +19,9 @@ var licenseText string
 //go:embed THIRD_PARTY_NOTICES.md
 var noticesText string
 
+//go:embed resources/icon.png
+var iconPNG []byte
+
 func main() {
 	var backend core.Backend = core.NewService()
 	if automationBuild && os.Getenv("USERDIRCHANGER_UI_TEST") == "1" {
@@ -34,6 +37,9 @@ func main() {
 			MinWidth: 900, MinHeight: 700,
 			Content: ui.View(model.View),
 		})
+		if err := window.SetIcon(iconPNG); err != nil {
+			log.Printf("设置窗口图标失败: %v", err)
+		}
 		model.SetWindow(window)
 	})
 	if err := mygo.App.Run(); err != nil {

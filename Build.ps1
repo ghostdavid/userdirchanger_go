@@ -14,6 +14,7 @@ if ($config.version -ne $version) {
     throw 'mygo.json and internal/buildinfo/VERSION contain different versions.'
 }
 $manifestPath = Join-Path $projectRoot 'resources/app.manifest'
+$iconPath = Join-Path $projectRoot 'resources/icon.ico'
 $manifestText = Get-Content -LiteralPath $manifestPath -Raw
 if ($manifestText -notmatch [regex]::Escape('level="requireAdministrator"')) {
     throw 'The application manifest must request administrator privileges.'
@@ -29,7 +30,7 @@ New-Item -ItemType Directory -Path $packageDirectory -Force | Out-Null
 
 Push-Location $projectRoot
 try {
-    & go tool rsrc -arch amd64 -manifest $manifestPath -o $resourcePath
+    & go tool rsrc -arch amd64 -manifest $manifestPath -ico $iconPath -o $resourcePath
     if ($LASTEXITCODE -ne 0) {
         throw 'go tool rsrc failed.'
     }
