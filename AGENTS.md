@@ -6,6 +6,7 @@ UserDirChanger v1.0.0 是原 PowerShell 项目的 Go + MyGo 原生 UI 重构版�
 
 # 规则与限制
 
+- 项目记忆、架构、数据流和设计决策只在本文件维护，不另设独立架构、设计或项目记忆文件。重构时先合并有价值的内容，再删除旧副本。
 - 不运行原参考 EXE，不在开发或 UI 测试中执行真实迁移、还原、注册表导入或 Explorer 重启。
 - 实际系统操作需要管理员权限。预检与状态查询只读；UI 确认不能替代核心服务的权限检查。
 - 已有注册表备份、冲突备份和防删除标记不得覆盖。迁移只允许本地固定磁盘上的非根目录目标，禁止源目标重叠。
@@ -16,19 +17,53 @@ UserDirChanger v1.0.0 是原 PowerShell 项目的 Go + MyGo 原生 UI 重构版�
 
 # 设计与决策
 
-`internal/core` 拥有全部系统行为，`internal/uiapp` 只负责交互和状态。慢速 I/O 在 goroutine 中执行，通过 `ui.Context.Post` 更新信号；禁止从后台 goroutine 直接写信号或调用 `ui.Current()`。
+## 分层与线程
 
-迁移先快照 11 个注册表值并导出完整 `User Shell Folders`，再写新路径、建立逐项合并记录和 Robocopy 合并。全部复制成功后才改名并清理源目录。任何受保护阶段失败都按记录恢复源目录、目标原有项和注册表快照；已有目标目录不得整体清空。文件与目录同名时保留双方。
+`main.go` 选择正式或隔离测试后端，识别独立还原工具文件名，创建主窗口，嵌入许可证和应用图标，并通过 `Window.SetIcon` 设置标题栏与任务栏图标。`internal/core` 拥有全部系统行为，`internal/uiapp` 负责三个页签、路径与状态信号、确认对话框和日志展示。正式程序不依赖 PowerShell、WebView2 或第三方运行时。
 
-还原创建六类默认目录并导入完整备份，不自动搬回文件。Explorer 重启默认关闭；启用时，失败出口也要尝试恢复 Explorer。独立还原工具按文件名进入还原页签，成功后延时自删除。
+慢速 I/O 在 goroutine 中执行，通过 `ui.Context.Post` 回到主线程更新信号；禁止从后台 goroutine 直接写信号或调用 `ui.Current()`。预检和状态查询保持只读，源或目标路径变化会使旧预检失效。迁移与还原要求有效权限和用户勾选风险确认，后台工作期间禁用危险操作。
 
-`Build.ps1` 是唯一正式打包入口，统一校验版本和 `requireAdministrator` 清单，使用 `rsrc` 嵌入资源。许可证和第三方声明同时随包保存并内嵌到关于窗口。
+日志保留最近 2000 条，防止 Robocopy 输出无限增长；后台任务使用不确定进度指示，不显示没有依据的精确进度。
+
+## 迁移事务
+
+```text
+只读预检与管理员检查
+  → 目标磁盘唯一临时目录权限测试
+  → 11 个注册表值的原始类型快照
+  → 创建目标根目录、防删除标记和独立还原工具
+  → 导出完整 User Shell Folders，已有备份另存时间戳副本
+  → 写入六类目录的 11 个 REG_EXPAND_SZ 值
+  → 建立逐项合并记录并保存同名目标项
+  → Robocopy /E /IS /COPY:DAT /DCOPY:T /XJ 合并
+  → 全部复制成功后把源目录改名为同卷回滚副本
+  → 全部改名成功后删除回滚副本
+  → 保留非空冲突备份，按选项重启 Explorer
+```
+
+注册表开始写入前即进入回滚保护范围。写值、合并、复制或改名失败时，按逆序恢复已经暂存的源目录；按逐项记录移除本次新增目标项并恢复原目标项；最后恢复注册表快照。回滚错误与原始错误共同报告，不覆盖原始原因。
+
+目标目录在事务开始前不存在且由本次创建时，回滚可删除整个新建目录。已有目标目录只处理记录中的项目，避免误删目标独有内容。文件与文件冲突先复制原目标文件；文件与目录类型冲突先把原目标项移动到冲突备份，确保双方保留。
+
+## 还原与系统边界
+
+还原验证 `.reg` 文件和恢复根目录，创建六类默认目录，调用 `regedit.exe /S` 导入完整备份，不移动用户文件。Explorer 重启默认关闭；启用时，成功或失败出口都要尝试重新启动 Explorer。独立还原工具按文件名进入还原页签，并只在成功后启动延时自删除。
+
+注册表快照保留原始值类型与数据。完整备份和导入覆盖整个 `User Shell Folders` 项，但迁移写入、状态读取、默认目录创建和事务快照只涉及六类目录的 11 个值，不增加收藏夹逻辑。
+
+## 构建与自动化
+
+`Build.ps1` 是唯一正式打包入口，核对 `internal/buildinfo/VERSION`、`mygo.json` 和 `resources/app.manifest` 的版本及 `requireAdministrator`，使用锁定的 `rsrc` 将清单与 `resources/icon.ico` 写入同一个临时 `.syso`，再以 `mygo_noinspector`、`mygo_nowebview` 标签构建单 EXE。临时资源文件在构建结束后清理，许可证和第三方声明同时随包保存并内嵌到关于窗口。
+
+图标采用用户确认的蓝色圆角底板、双层文件夹与右向箭头，表达目录迁移。`resources/icon.svg` 为矢量源稿，`icon.png` 为 1024px 的 MyGo 默认图标与内嵌窗口图标，`icon.ico` 包含 16、20、24、32、48、64、128、256px 八种尺寸，用于 EXE。窗口通过 `Window.SetIcon` 使用 PNG，不依赖 EXE 图标资源编号。
+
+`e2e` 标签单独引入 MyGo automation 插件和隔离后端。只有同时满足 `e2e` 构建与 `USERDIRCHANGER_UI_TEST=1` 环境变量时才使用隔离后端；隔离后端只生成内存中的计划、状态和日志，不访问真实迁移功能。
 
 # 资料地图
 
 ```text
 .
-├── main.go                       # 应用入口、后端选择与内嵌许可
+├── main.go                       # 应用入口、后端选择、内嵌许可与图标
 ├── automation_e2e.go             # e2e 专用 automation 插件引入
 ├── test_backend_default.go       # 正式构建的隔离后端空实现
 ├── test_backend_e2e.go           # 内存 UI 测试后端
@@ -36,11 +71,14 @@ UserDirChanger v1.0.0 是原 PowerShell 项目的 Go + MyGo 原生 UI 重构版�
 ├── go.mod / go.sum               # Go、MyGo 与构建工具版本
 ├── mygo.json                     # 应用名称、标识和版本
 ├── README.md                     # 普通用户使用与构建说明
-├── ARCHITECTURE.md               # 模块、事务和线程设计
+├── AGENTS.md                     # 唯一项目记忆、架构与决策入口
 ├── LICENSE                       # CC BY-NC-SA 4.0 完整条款
 ├── THIRD_PARTY_NOTICES.md        # 第三方声明
 ├── resources/
-│   └── app.manifest              # 管理员权限与 DPI 清单
+│   ├── app.manifest              # 管理员权限与 DPI 清单
+│   ├── icon.svg                  # 图标矢量源稿
+│   ├── icon.png                  # 1024px MyGo 与窗口图标
+│   └── icon.ico                  # 八种尺寸的 EXE 图标
 └── internal/
     ├── buildinfo/                # 版本与构建标识
     ├── core/                     # 预检、注册表、迁移、还原和进程
