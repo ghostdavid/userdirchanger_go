@@ -1,6 +1,6 @@
 # UserDirChanger
 
-UserDirChanger 是一款 Windows 用户文件夹迁移与还原工具，使用 Go 和 MyGo 原生界面。当前版本为 **v5.0.0**。
+UserDirChanger 是一款 Windows 用户文件夹迁移与还原工具，使用 Go 和 MyGo 原生界面。当前版本为 **v1.0.0**。
 
 ## 功能
 
@@ -22,7 +22,7 @@ UserDirChanger 是一款 Windows 用户文件夹迁移与还原工具，使用 G
 
 ## 从源码运行
 
-安装 Go 1.27.3 或兼容的更新版本后，在项目根目录运行：
+安装 Go 1.27.4 或兼容的更新版本后，在项目根目录运行：
 
 ```powershell
 go run .
@@ -59,7 +59,7 @@ Explorer 重启默认关闭。需要时可在操作前显式勾选。
 
 ## 从源码构建
 
-项目锁定 MyGo `v1.0.0-beta.10`，使用 `go.mod` 和 `go.sum` 固定依赖。Windows PowerShell 7 中运行：
+项目锁定 MyGo `v1.0.0-beta.11`，使用 `go.mod` 和 `go.sum` 固定依赖。Windows PowerShell 7 中运行：
 
 ```powershell
 pwsh -NoProfile -File .\Build.ps1

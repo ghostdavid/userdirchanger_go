@@ -1,8 +1,6 @@
 package uiapp
 
 import (
-	"fmt"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"userdirchanger_go/internal/buildinfo"
@@ -248,7 +246,7 @@ func (m *Model) aboutDialog() {
 	ui.Dialog(m.aboutOpen, func(panel ui.Element) {
 		panel.Label("关于 UserDirChanger").Key("about-dialog").Style(s.Width(660), s.Padding(22), s.Gap(10))
 		ui.Text("UserDirChanger v"+buildinfo.Version).Style(s.FontSize(20), s.FontWeight(s.Bold))
-		ui.Text(fmt.Sprintf("Go + MyGo 原生界面 · %s 构建\n项目许可证：CC BY-NC-SA 4.0", buildinfo.Signature)).Style(muted)
+		ui.Textf("Go + MyGo 原生界面 · %s 构建\n项目许可证：CC BY-NC-SA 4.0", buildinfo.Signature).Style(muted)
 		ui.ScrollView().Style(s.Height(360)).Children(func() {
 			ui.Text(m.options.LicenseText + "\n\n" + m.options.NoticesText).Style(s.FontSize(11))
 		})

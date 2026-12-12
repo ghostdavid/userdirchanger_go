@@ -5,7 +5,7 @@ UserDirChanger uses the following Go modules. Their source code and license text
 ## MyGo
 
 - Module: `github.com/egoist/mygo`
-- Version: `v1.0.0-beta.10`
+- Version: `v1.0.0-beta.11`
 - Project: https://github.com/egoist/mygo
 
 ```text
