@@ -1,6 +1,8 @@
 package uiapp
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"userdirchanger_go/internal/buildinfo"
@@ -8,8 +10,8 @@ import (
 )
 
 var (
-	fill         = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(12))
-	card         = s.Of(s.Width(s.Fill), s.Padding(14), s.Gap(10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10))
+	fill         = s.Of(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(16, 20), s.Gap(16))
+	card         = s.Of(s.Width(s.Fill), s.Padding(16), s.Gap(12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10))
 	muted        = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	fieldLabel   = s.Of(s.Width(92), s.NoShrink(true), s.FontSize(13))
 	pathInput    = s.Of(s.Grow(1), s.MinWidth(0))
@@ -29,35 +31,44 @@ func (m *Model) View() {
 		m.RefreshStatus()
 	})
 
-	ui.Column().Style(fill).Children(func() {
-		m.header()
-		ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(8), s.Background(s.Palette.Warning.Alpha(0.12)), s.Radius(8)).Children(func() {
-			ui.Text("实际迁移会更改注册表、合并并删除源目录。请先预检、关闭占用用户文件的程序，并确认备份可用。").Style(s.FontSize(12), s.Grow(1))
-		})
-		tabs := ui.Tabs(m.tab, "迁移", "还原", "当前状态")
-		tabs.Choice(0).Key("tab-migrate")
-		tabs.Choice(1).Key("tab-restore")
-		tabs.Choice(2).Key("tab-status")
-		ui.TabPanels(m.tab, m.migrationPane, m.restorePane, m.statusPane).Style(s.Grow(1), s.MinHeight(0))
-		m.logPane()
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			ui.Show(func() bool { return m.busy.Get() || m.planLoading.Get() || m.statusLoading.Get() }, func() {
-				ui.Spinner().Label("正在处理")
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		m.titleBar()
+		ui.Column().Style(fill).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(10, 16), s.Gap(8), s.Background(s.Palette.Warning.Alpha(0.12)), s.Radius(8)).Children(func() {
+				ui.Text("实际迁移会更改注册表、合并并删除源目录。请先预检、关闭占用用户文件的程序，并确认备份可用。").Style(s.FontSize(12), s.Grow(1))
 			})
-			ui.Text(m.statusMessage).Style(muted, s.Grow(1), s.SingleLine(true)).Key("status-message")
-			ui.Text("v" + buildinfo.Version).Style(muted)
+			tabs := ui.Tabs(m.tab, "迁移", "还原", "当前状态")
+			tabs.Choice(0).Key("tab-migrate")
+			tabs.Choice(1).Key("tab-restore")
+			tabs.Choice(2).Key("tab-status")
+			ui.TabPanels(m.tab, m.migrationPane, m.restorePane, m.statusPane).Style(s.Grow(1), s.MinHeight(0))
+			m.logPane()
+			m.footer()
 		})
 	})
 	m.confirmDialog()
 	m.aboutDialog()
 }
 
-func (m *Model) header() {
-	ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-		ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
-			ui.Text("UserDirChanger").Style(s.FontSize(25), s.FontWeight(s.Bold))
-			ui.Text("Windows 用户文件夹迁移与还原").Style(muted)
-		})
+func (m *Model) titleBar() {
+	bar := ui.Current().TitleBar()
+	ui.Row().DragWindow().Label("应用标题栏").Key("app-titlebar").Style(s.Dynamic(func() s.Attr {
+		b := bar.Get()
+		return s.Of(
+			s.Width(s.Fill), s.Height(max(44, b.Height)), s.NoShrink(true),
+			s.Padding(0, b.Right, 0, max(12, b.Left)), s.Gap(9), s.Align(s.Center),
+			s.Background(s.Palette.Surface),
+		)
+	})).Children(func() {
+		if m.options.TitleIcon != nil {
+			ui.Image(m.options.TitleIcon).Fit(ui.Contain).Style(s.Width(24), s.Height(24), s.NoShrink(true))
+		}
+		ui.Text("UserDirChanger").Style(s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true))
+	})
+}
+
+func (m *Model) footer() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Justify(s.End)).Children(func() {
 		ui.Text(func() string {
 			if m.isAdmin.Get() {
 				return "管理员权限"
@@ -74,65 +85,104 @@ func (m *Model) header() {
 	})
 }
 
+type planColumnWidths struct {
+	folder      float32
+	source      float32
+	destination float32
+	status      float32
+}
+
+func measurePlanColumns(c *ui.Context, plans []core.FolderPlan) planColumnWidths {
+	widths := planColumnWidths{folder: 48, source: 160, destination: 160, status: 64}
+	measure := func(text string, attr s.Attr) float32 {
+		return float32(math.Ceil(float64(c.ShapeText(text, s.Of(attr, s.SingleLine(true)), 0).Width + 12)))
+	}
+	widths.folder = max(widths.folder, measure("文件夹", columnHeader))
+	widths.source = max(widths.source, measure("源目录", columnHeader))
+	widths.destination = max(widths.destination, measure("目标目录", columnHeader))
+	widths.status = max(widths.status, measure("状态", columnHeader))
+	for _, plan := range plans {
+		widths.folder = max(widths.folder, measure(plan.Definition.Name, s.Attr{}))
+		widths.source = max(widths.source, measure(plan.Source, s.FontSize(12)))
+		widths.destination = max(widths.destination, measure(plan.Destination, s.FontSize(12)))
+		widths.status = max(widths.status, measure(planState(plan), muted))
+	}
+	return widths
+}
+
+func planColumnWidth(widths *ui.Memo[planColumnWidths], column func(planColumnWidths) float32) s.Attr {
+	return s.Dynamic(func() s.Attr { return s.Width(column(widths.Get())) })
+}
+
+func planState(plan core.FolderPlan) string {
+	state := "新建目标"
+	if plan.TargetExisted {
+		state = "合并已有"
+	}
+	if !plan.SourceExists {
+		state += " / 源缺失"
+	}
+	return state
+}
+
 func (m *Model) migrationPane() {
-	ui.ScrollView().Style(s.Grow(1)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-			ui.Column().Style(card).Children(func() {
-				ui.Text("迁移设置").Style(s.FontSize(17), s.FontWeight(s.Semibold))
-				m.pathField("源用户目录", m.sourceRoot, "source-root", "选择源用户目录", true)
-				m.pathField("目标根目录", m.targetRoot, "target-root", "选择目标根目录", true)
-				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-					ui.Text("备份文件").Style(fieldLabel)
-					ui.TextInput(m.backupPath).Label("迁移注册表备份文件").Key("backup-path").Style(pathInput)
-					ui.Button("选择…").Key("browse-migration-backup").Disabled(m.busy.Get).OnClick(m.BrowseBackup)
-				})
-				ui.Checkbox(m.restartExplorer, "完成后重启 Windows Explorer（默认关闭）").Key("restart-explorer-migrate").Disabled(m.busy.Get)
-				ui.Row().Style(s.Gap(8)).Children(func() {
-					ui.Button("刷新只读预检").Key("preflight").Disabled(func() bool { return m.busy.Get() || m.planLoading.Get() }).OnClick(m.Preflight)
-					ui.PrimaryButton("开始迁移…").Key("start-migrate").Disabled(func() bool {
-						return m.busy.Get() || !m.planReady.Get() || !m.isAdmin.Get()
-					}).OnClick(m.RequestMigrate)
-				})
+	c := ui.Current()
+	widths := ui.NewMemo(func() planColumnWidths { return measurePlanColumns(c, m.plans.Get()) })
+	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+		ui.Column().Style(card).Children(func() {
+			ui.Text("迁移设置").Style(s.FontSize(17), s.FontWeight(s.Semibold))
+			m.pathField("源用户目录", m.sourceRoot, "source-root", "选择源用户目录", true)
+			m.pathField("目标根目录", m.targetRoot, "target-root", "选择目标根目录", true)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Text("备份文件").Style(fieldLabel)
+				ui.TextInput(m.backupPath).Label("迁移注册表备份文件").Key("backup-path").Style(pathInput)
+				ui.Button("选择…").Key("browse-migration-backup").Disabled(m.busy.Get).OnClick(m.BrowseBackup)
 			})
-			ui.Column().Style(card).Children(func() {
+			ui.Checkbox(m.restartExplorer, "完成后重启 Windows Explorer（默认关闭）").Key("restart-explorer-migrate").Disabled(m.busy.Get)
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Button("刷新只读预检").Key("preflight").Disabled(func() bool { return m.busy.Get() || m.planLoading.Get() }).OnClick(m.Preflight)
+				ui.PrimaryButton("开始迁移…").Key("start-migrate").Disabled(func() bool {
+					return m.busy.Get() || !m.planReady.Get() || !m.isAdmin.Get()
+				}).OnClick(m.RequestMigrate)
+			})
+		})
+		ui.Column().Style(card).Children(func() {
+			ui.Column().Style(s.Gap(4)).Children(func() {
 				ui.Text("迁移计划").Style(s.FontSize(17), s.FontWeight(s.Semibold))
 				ui.Text("预检只读取路径与注册表；已有非空目标目录将直接合并，目标独有文件保持原位。").Style(muted)
-				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-					ui.Text("文件夹").Style(columnHeader, s.Width(58), s.NoShrink(true))
-					ui.Text("源目录").Style(columnHeader, s.Width(300), s.NoShrink(true))
-					ui.Text("目标目录").Style(columnHeader, s.Grow(1))
-					ui.Text("状态").Style(columnHeader, s.Width(90), s.NoShrink(true))
+			})
+			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(0, 8)).Children(func() {
+					ui.Text("文件夹").Style(columnHeader, planColumnWidth(widths, func(w planColumnWidths) float32 { return w.folder }), s.NoShrink(true), s.SingleLine(true))
+					ui.Text("源目录").Style(columnHeader, planColumnWidth(widths, func(w planColumnWidths) float32 { return w.source }), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+					ui.Text("目标目录").Style(columnHeader, planColumnWidth(widths, func(w planColumnWidths) float32 { return w.destination }), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+					ui.Text("状态").Style(columnHeader, planColumnWidth(widths, func(w planColumnWidths) float32 { return w.status }), s.NoShrink(true), s.SingleLine(true))
 				})
 				ui.For(m.plans, func(plan core.FolderPlan) string { return plan.Definition.ID }, func(plan core.FolderPlan) {
-					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(7, 0), s.Background(s.Palette.Background), s.Radius(5)).Children(func() {
-						ui.Text(plan.Definition.Name).Style(s.Width(58), s.NoShrink(true))
-						ui.Text(plan.Source).Style(s.FontSize(12), s.Width(300), s.NoShrink(true), s.SingleLine(true)).Tooltip(plan.Source)
-						ui.Text(plan.Destination).Style(s.FontSize(12), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(plan.Destination)
-						state := "新建目标"
-						if plan.TargetExisted {
-							state = "合并已有"
-						}
-						if !plan.SourceExists {
-							state += " / 源缺失"
-						}
-						ui.Text(state).Style(muted, s.Width(90), s.NoShrink(true))
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(6, 8), s.Background(s.Palette.Background), s.Radius(5)).Children(func() {
+						ui.Text(plan.Definition.Name).Style(planColumnWidth(widths, func(w planColumnWidths) float32 { return w.folder }), s.NoShrink(true), s.SingleLine(true))
+						ui.Text(plan.Source).Style(s.FontSize(12), planColumnWidth(widths, func(w planColumnWidths) float32 { return w.source }), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(plan.Source)
+						ui.Text(plan.Destination).Style(s.FontSize(12), planColumnWidth(widths, func(w planColumnWidths) float32 { return w.destination }), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(plan.Destination)
+						ui.Text(planState(plan)).Style(muted, planColumnWidth(widths, func(w planColumnWidths) float32 { return w.status }), s.NoShrink(true), s.SingleLine(true))
 					})
 				})
-				ui.Show(func() bool { return len(m.plans.Get()) == 0 && !m.planLoading.Get() }, func() {
-					ui.Text("填写路径后点击“刷新只读预检”。").Style(muted)
-				})
 			})
-			m.errorBanner()
+			ui.Show(func() bool { return len(m.plans.Get()) == 0 && !m.planLoading.Get() }, func() {
+				ui.Text("填写路径后点击“刷新只读预检”。").Style(muted)
+			})
 		})
+		m.errorBanner()
 	})
 }
 
 func (m *Model) restorePane() {
 	ui.ScrollView().Style(s.Grow(1)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
 			ui.Column().Style(card).Children(func() {
-				ui.Text("还原设置").Style(s.FontSize(17), s.FontWeight(s.Semibold))
-				ui.Text("还原只创建默认目录并恢复注册表路径，不会自动搬回用户文件。请先确认备份属于当前 Windows 用户。").Style(muted)
+				ui.Column().Style(s.Gap(4)).Children(func() {
+					ui.Text("还原设置").Style(s.FontSize(17), s.FontWeight(s.Semibold))
+					ui.Text("还原只创建默认目录并恢复注册表路径，不会自动搬回用户文件。请先确认备份属于当前 Windows 用户。").Style(muted)
+				})
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.Text("备份文件").Style(fieldLabel)
 					ui.TextInput(m.backupPath).Label("还原注册表备份文件").Key("restore-backup-path").Style(pathInput)
@@ -140,7 +190,9 @@ func (m *Model) restorePane() {
 				})
 				m.pathField("恢复位置", m.restoreRoot, "restore-root", "选择恢复用户目录", true)
 				ui.Checkbox(m.restartExplorer, "还原时停止并重新启动 Windows Explorer（默认关闭）").Key("restart-explorer-restore").Disabled(m.busy.Get)
-				ui.PrimaryButton("开始还原…").Key("start-restore").Disabled(func() bool { return m.busy.Get() || !m.isAdmin.Get() }).OnClick(m.RequestRestore)
+				ui.Row().Children(func() {
+					ui.PrimaryButton("开始还原…").Key("start-restore").Disabled(func() bool { return m.busy.Get() || !m.isAdmin.Get() }).OnClick(m.RequestRestore)
+				})
 			})
 			ui.Column().Style(card).Children(func() {
 				ui.Text("还原后").Style(s.FontSize(15), s.FontWeight(s.Semibold))
@@ -152,9 +204,9 @@ func (m *Model) restorePane() {
 }
 
 func (m *Model) statusPane() {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 				ui.Text("当前注册表路径").Style(s.FontSize(17), s.FontWeight(s.Semibold))
 				ui.Text("直接读取当前用户的 User Shell Folders，不受迁移计划影响。").Style(muted)
 			})
@@ -207,11 +259,13 @@ func (m *Model) errorBanner() {
 }
 
 func (m *Model) logPane() {
-	ui.Column().Style(s.Width(s.Fill), s.Height(150), s.NoShrink(true), s.Padding(10, 12), s.Gap(6), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill)).Children(func() {
-			ui.Text("运行日志").Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1))
-			ui.Button("复制").Key("copy-logs").OnClick(m.CopyLogs)
-			ui.Button("清空").Key("clear-logs").OnClick(m.ClearLogs)
+	ui.Column().Style(s.Width(s.Fill), s.Height(110), s.NoShrink(true), s.Padding(10, 16), s.Gap(8), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10)).Children(func() {
+		ui.Text("运行日志").Style(s.FontSize(13), s.FontWeight(s.Semibold))
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Show(func() bool { return m.busy.Get() || m.planLoading.Get() || m.statusLoading.Get() }, func() {
+				ui.Spinner().Label("正在处理")
+			})
+			ui.Text(m.statusMessage).Style(muted, s.Grow(1), s.SingleLine(true)).Key("status-message")
 		})
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Text(func() string {
@@ -244,7 +298,7 @@ func (m *Model) confirmDialog() {
 
 func (m *Model) aboutDialog() {
 	ui.Dialog(m.aboutOpen, func(panel ui.Element) {
-		panel.Label("关于 UserDirChanger").Key("about-dialog").Style(s.Width(660), s.Padding(22), s.Gap(10))
+		panel.Label("关于 UserDirChanger").Key("about-dialog").Style(s.Width(660), s.Padding(22), s.Gap(12))
 		ui.Text("UserDirChanger v"+buildinfo.Version).Style(s.FontSize(20), s.FontWeight(s.Bold))
 		ui.Textf("Go + MyGo 原生界面 · %s 构建\n项目许可证：CC BY-NC-SA 4.0", buildinfo.Signature).Style(muted)
 		ui.ScrollView().Style(s.Height(360)).Children(func() {

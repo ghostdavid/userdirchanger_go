@@ -17,6 +17,7 @@ type Options struct {
 	RestoreMode bool
 	LicenseText string
 	NoticesText string
+	TitleIcon   *ui.SVG
 }
 
 type Model struct {
@@ -263,13 +264,6 @@ func (m *Model) appendLog(event core.LogEvent) {
 		rows = append([]core.LogEvent(nil), rows[len(rows)-2000:]...)
 	}
 	m.logs.Set(rows)
-}
-
-func (m *Model) ClearLogs() { m.logs.Set(nil) }
-
-func (m *Model) CopyLogs() {
-	ui.Current().Clipboard().SetText(formatLogs(m.logs.Peek()))
-	m.statusMessage.Set("运行日志已复制")
 }
 
 func formatLogs(rows []core.LogEvent) string {

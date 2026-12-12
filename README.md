@@ -1,6 +1,6 @@
 # UserDirChanger
 
-UserDirChanger 是一款 Windows 用户文件夹迁移与还原工具，使用 Go 和 MyGo 原生界面。当前版本为 **v1.0.0**。
+UserDirChanger 是一款 Windows 用户文件夹迁移与还原工具，使用 Go 和 MyGo 原生界面。当前版本为 **v1.0.1**。
 
 ## 功能
 

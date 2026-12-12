@@ -22,19 +22,27 @@ var noticesText string
 //go:embed resources/icon.png
 var iconPNG []byte
 
+//go:embed resources/icon.svg
+var iconSVG []byte
+
 func main() {
 	var backend core.Backend = core.NewService()
 	if automationBuild && os.Getenv("USERDIRCHANGER_UI_TEST") == "1" {
 		backend = newUITestBackend()
 	}
 	restoreMode := strings.EqualFold(filepath.Base(os.Args[0]), core.RestoreToolName)
+	titleIcon, err := ui.ParseSVG(iconSVG)
+	if err != nil {
+		log.Printf("解码标题栏图标失败: %v", err)
+	}
 	model := uiapp.NewModel(backend, uiapp.Options{
-		RestoreMode: restoreMode, LicenseText: licenseText, NoticesText: noticesText,
+		RestoreMode: restoreMode, LicenseText: licenseText, NoticesText: noticesText, TitleIcon: titleIcon,
 	})
 	mygo.App.WhenReady(func() {
 		window := mygo.NewWindow(mygo.WindowOptions{
-			Title: "UserDirChanger", Width: 1180, Height: 860,
-			MinWidth: 900, MinHeight: 700,
+			Title: "UserDirChanger", Width: 1180, Height: 960,
+			MinWidth: 900, MinHeight: 960,
+			TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: 44,
 			Content: ui.View(model.View),
 		})
 		if err := window.SetIcon(iconPNG); err != nil {
